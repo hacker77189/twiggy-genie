@@ -6,6 +6,6 @@ export default function Layout({children}:{children:ReactNode}){
   return <html lang="en"><head>
     <link rel="preconnect" href="https://fonts.googleapis.com"/>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous"/>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Mukta:wght@400;500;600&display=swap"/>
+    <link id="twiggy-fonts" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Mukta:wght@400;500;600&display=swap"/>
   </head><body>{children}</body></html>
 }

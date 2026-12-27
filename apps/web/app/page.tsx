@@ -3,18 +3,24 @@ import {useEffect,useRef,useState} from 'react'
 import {ChevronDown,ChevronUp,History,LoaderCircle,MapPin,ReceiptText,ShieldCheck,UserRound,UsersRound,Utensils,X} from 'lucide-react'
 import {api,Failure,getCart,diets,label,reasons,type User,type Profile,type Cart,type Pin,type Menu,type Message,type Suggestion,type Trace,type Preview} from '../lib/api'
 import {remaining,rupees,stream} from '../lib/wire'
-import {Groups} from './groups'
+import dynamic from 'next/dynamic'
 import {Brand} from './brand'
 import {Account} from './account'
 import {Ticket} from './ticket'
 import {Bubble,Composer,Welcome} from './chat'
 import {confirmsOrder,type ReplyLanguage} from '@twiggy/contracts/constants'
 
-type HomeData={user:User,profile:Profile|null,pin?:Pin,orders:{order_id:string,total:number}[]}
+const Groups=dynamic(()=>import('./groups').then(m=>m.Groups),{
+  loading:()=><div role="status" className="notice">Opening group ticket...</div>
+})
+
+type HomeData={voice:boolean,emptyCart?:Cart,user:User,profile:Profile|null,pin?:Pin,orders:{order_id:string,total:number}[]}
 type Frame={text?:string,localized?:string,language?:ReplyLanguage,message?:string,code?:string,name?:string,hours?:string,reasons?:string[],order_id?:string,total?:number,replies?:string[]}
 const failure=(e:unknown)=>e instanceof Failure?e.message:'Connection interrupted. Review your ticket before retrying.'
 export default function Home(){
   const [user,setUser]=useState<User|null>(null)
+  const [voiceAvailable,setVoiceAvailable]=useState(false)
+  const [editing,setEditing]=useState(false)
   const [profile,setProfile]=useState<Profile|null>(null)
   const [pin,setPin]=useState<Pin>()
   const [cart,setCart]=useState<Cart|null>(null)
@@ -65,8 +71,10 @@ export default function Home(){
   }
   async function refresh(){
     const turn=++changed.current
-    const next=await getCart()
-    if(turn===changed.current)install(next)
+    try{
+      const next=await getCart()
+      if(turn===changed.current)install(next)
+    }catch(e){if(turn===changed.current)throw e}
   }
   async function load(){
     const attempt=++startup.current
@@ -79,6 +87,7 @@ export default function Home(){
       if(home?.user.id!==user?.id){
         setCart(null);setReceipt(undefined);setMessages([]);setReply(undefined);setResumeRoom(undefined)
       }
+      setVoiceAvailable(home?.voice===true)
       setUser(home?.user??null)
       setProfile(home?.profile??null)
       setPin(home?.pin)
@@ -90,12 +99,15 @@ export default function Home(){
       if(p&&address){
         setMessages(prev=>[...prev,...recent.filter(o=>!prev.some(m=>m.kind==='order'&&m.id===o.order_id))
           .map(o=>({kind:'order' as const,id:o.order_id,total:o.total}))])
-        void refresh().catch(e=>{if(attempt===startup.current)setProblem(failure(e))})
+        if(home.emptyCart)install(home.emptyCart)
+        else void refresh().catch(e=>{if(attempt===startup.current)setProblem(failure(e))})
       }
     }catch(e){if(attempt===startup.current)setProblem(failure(e))}
     finally{if(attempt===startup.current)setLoading(false)}
   }
   useEffect(()=>{
+    const fonts=document.getElementById('twiggy-fonts')
+    if(fonts instanceof HTMLLinkElement)fonts.media='all'
     const code=location.hash.match(/^#join=([a-zA-Z0-9_-]{43})$/)?.[1]
     if(code){
       history.replaceState(history.state,'',location.pathname+location.search)
@@ -144,6 +156,7 @@ export default function Home(){
   function finish(){active.current=false;setBusy(false)}
   async function change(id:string,n:number,item?:Suggestion){
     if(!cart||!allowed())return
+    setEditing(true)
     setPreview(undefined)
     try{
       const next=await api<Cart>('cart/items',{dish_id:id,quantity:n||1,operation:item?'add':n?'set':'remove',
@@ -152,7 +165,7 @@ export default function Home(){
       addMessage({kind:'text',text:next.lines.length?'Ticket updated. Review it when you’re ready.':'Your ticket is empty.'})
       if(item)reveal()
     }catch(e){setSheet(false);feedback(failure(e));await refresh().catch(()=>{})}
-    finally{finish()}
+    finally{setEditing(false);finish()}
   }
   async function send(input:string){
     const text=input.trim()
@@ -170,6 +183,8 @@ export default function Home(){
     const abort=controller.current=new AbortController()
     conversation.current ||=crypto.randomUUID()
     let complete=false
+    let receivedCart=false
+    let reconcile=false
     const spoken:string[]=[]
     let speechLanguage:ReplyLanguage='en-IN'
     try{
@@ -196,7 +211,8 @@ export default function Home(){
             spoken.push(dish.name+', '+dish.price+' rupees.')
           }
           if(name==='error')spoken.push(f.message??'Check your ticket before retrying.')
-          if(name==='cart')install(payload as Cart)
+          if(name==='cart'){install(payload as Cart);receivedCart=true}
+          if(name==='receipt'||name==='error')reconcile=true
           if(name==='text'||name==='clarification')addMessage({kind:name==='text'?'text':'ask',text:f.text??'',localized:f.localized,language:f.language,replies:f.replies})
           if(name==='suggestion')addMessage({kind:'dish',item:payload as Suggestion})
           if(name==='preview'){setPreview(payload as Preview);reveal()}
@@ -218,19 +234,24 @@ export default function Home(){
       if(!complete)throw Error()
       if(spoken.length)setReply({text:spoken.join(' '),language:speechLanguage})
     }catch(e){
+      reconcile=true
       setMessages(old=>old.map(m=>m.kind==='trace'&&m.trace.ok===undefined?{kind:'trace',trace:{...m.trace,ok:false}}:m))
       feedback(abort.signal.aborted?'Reply stopped. A change may already have gone through. Check your ticket and orders.':failure(e))
       conversation.current=crypto.randomUUID()
     }finally{
       controller.current=null;setStreaming(false)
-      try{await refresh()}catch(e){setProblem(failure(e));setPreview(undefined)}
+      // Successful MCP cart frames already include the confirmed version and quote.
+      // Reconcile interrupted writes and receipts before allowing the next action.
+      if(reconcile||!receivedCart){
+        try{await refresh()}catch(e){setProblem(failure(e));setPreview(undefined)}
+      }
       finish()
     }
   }
   const restoring=loading||!!(user&&profile&&pin&&!cart&&!receipt&&!problem)
   const ticket=restoring?<article className="ticket" aria-label="Kitchen ticket" aria-busy="true">
     <h2>Kitchen ticket</h2><div className="meta" role="status"><LoaderCircle className="spin"/>Checking your ticket…</div>
-  </article>:<Ticket cart={cart} menu={receipt?.kitchen??menu} budget={profile?.budget} pin={pin} preview={preview} busy={busy} receipt={receipt}
+  </article>:<Ticket cart={cart} menu={receipt?.kitchen??menu} budget={profile?.budget} pin={pin} preview={preview} busy={busy} editing={editing} receipt={receipt}
     send={send} change={change} edit={()=>{setPreview(undefined);setSheet(false);void send('no')}}/>
   return <div className="shell">
     <header><div className="wrap flex items-center gap-4"><Brand/>
@@ -255,11 +276,11 @@ export default function Home(){
           <button onClick={()=>send('My usual')}><History/>My usual</button>
           <button onClick={()=>send('Suggest something now')}><Utensils/>Suggest something now</button>
         </div>}
-        <Composer reply={reply} onLanguage={setLanguage} signedIn={!!user} value={value} set={setValue} send={send} busy={busy||loading} streaming={streaming} stop={()=>controller.current?.abort()}/>
+        <Composer reply={reply} onLanguage={setLanguage} available={voiceAvailable} value={value} set={setValue} send={send} busy={busy||loading} streaming={streaming} stop={()=>controller.current?.abort()}/>
       </section>
       {!mobile&&<aside>{ticket}</aside>}
-      <span className="sr-only" role="status">{restoring?'Checking your ticket':receipt?'Order placed · '+rupees(receipt.total):count+' items · '+rupees(cart?.total??0)}{preview?' · Order review ready':''}</span>
-      {mobile&&<button className="bar" aria-haspopup="dialog" aria-expanded={sheet} onClick={()=>setSheet(true)}><ReceiptText/>{preview?'Review order':receipt?'Placed':count?'Ticket · '+count+' '+(count===1?'item':'items'):'Kitchen ticket'}<span className="ml-auto">{restoring?'Checking…':rupees(receipt?.total??preview?.total??cart?.total??0)}</span><ChevronUp/></button>}
+      <span className="sr-only" role="status">{editing?'Updating ticket':restoring?'Checking your ticket':receipt?'Order placed · '+rupees(receipt.total):count+' items · '+rupees(cart?.total??0)}{preview?' · Order review ready':''}</span>
+      {mobile&&<button className="bar" aria-haspopup="dialog" aria-expanded={sheet} onClick={()=>setSheet(true)}><ReceiptText/>{preview?'Review order':receipt?'Placed':count?'Ticket · '+count+' '+(count===1?'item':'items'):'Kitchen ticket'}<span className="ml-auto">{editing?'Updating...':restoring?'Checking…':rupees(receipt?.total??preview?.total??cart?.total??0)}</span><ChevronUp/></button>}
     </main>
     {mobile&&<dialog ref={drawer} className="sheet" aria-label="Kitchen ticket" onClose={()=>setSheet(false)}>
       <button className="close" aria-label="Close ticket" onClick={()=>setSheet(false)}><X/></button>{ticket}</dialog>}

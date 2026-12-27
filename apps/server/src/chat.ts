@@ -49,10 +49,11 @@ export function chat(pool:Pool,origin:string,secret:string):RequestHandler {
       res.flushHeaders()
     }
     // A database lease releases the pool connection while the SDK calls this origin.
-    await pool.query('INSERT INTO conversations(id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[id,owner])
-    const {rows:[row]}=await pool.query(`UPDATE conversations
-      SET state=state||jsonb_build_object('lease',$3::text,'until',now()+interval '90 seconds')
-      WHERE id=$1 AND user_id=$2 AND (state->>'until' IS NULL OR (state->>'until')::timestamptz<now())
+    const {rows:[row]}=await pool.query(`INSERT INTO conversations AS existing(id,user_id,state)
+      VALUES($1,$2,jsonb_build_object('lease',$3::text,'until',now()+interval '90 seconds'))
+      ON CONFLICT (id) DO UPDATE SET state=existing.state||excluded.state
+      WHERE existing.user_id=excluded.user_id AND (existing.state->>'until' IS NULL
+        OR (existing.state->>'until')::timestamptz<now())
       RETURNING state`,[id,owner,lease])
     if(!row){
       const found=await pool.query('SELECT 1 FROM conversations WHERE id=$1 AND user_id=$2',[id,owner])

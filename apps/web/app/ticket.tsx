@@ -30,7 +30,7 @@ function Total({value}:{value:number}){
 }
 type Props={cart:Cart|null,menu?:Menu,budget?:number,pin?:Pin,preview?:Preview,busy:boolean,receipt?:{total:number,review?:Preview},
   change:(id:string,quantity:number)=>void,send:(s:string)=>void,edit:()=>void}
-export function Ticket({cart,menu,budget,pin,preview,busy,receipt,change,send,edit}:Props){
+export function Ticket({cart,menu,budget,pin,preview,busy,editing,receipt,change,send,edit}:Props&{editing:boolean}){
   const [now,setNow]=useState(Date.now)
   useEffect(()=>{
     if(!preview)return
@@ -46,7 +46,7 @@ export function Ticket({cart,menu,budget,pin,preview,busy,receipt,change,send,ed
   const venue=menu?.restaurant
   return <article className="ticket" aria-label="Kitchen ticket">
     <div className="ticketHead"><ReceiptText aria-hidden="true"/><h2>Kitchen ticket</h2>
-      <span>{receipt?'Receipt':preview?.second?'Final check':preview?'Review':count?'In progress':'Open'}</span>
+      <span>{editing?'Updating…':receipt?'Receipt':preview?.second?'Final check':preview?'Review':count?'In progress':'Open'}</span>
     </div>
     <div className="rule perforation"/>
     {receipt&&<div className="stamp"><Check/>Placed</div>}

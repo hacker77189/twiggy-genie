@@ -181,7 +181,7 @@ Persisted deadlines let a serverless deployment reconstruct overdue transitions 
 
 ## Deployment and operations
 
-Use the GitHub monorepo with `apps/web` as the Vercel project root. Include workspace files outside that directory, use Node 24 and install with the pinned pnpm lockfile. The API route declares a 60-second duration. Confirm the deployed environment supports that duration and permits authenticated loopback calls.
+Use the GitHub monorepo with `apps/web` as the Vercel project root. Include workspace files outside that directory, use Node 24 and install with the pinned pnpm lockfile. The API route declares a 60-second duration. The web project pins Vercel functions to Singapore (`sin1`) near the Neon database in `ap-southeast-1`. Revisit this choice if the database moves. Confirm the deployed environment supports that duration and permits authenticated loopback calls.
 
 | Setting | Purpose |
 |---|---|

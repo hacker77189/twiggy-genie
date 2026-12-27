@@ -12,7 +12,7 @@ import type { Pool } from 'pg'
 import { Address, EmptyBody, EvalProfile, ProfilePatch, ResourceId, isReplyLanguage } from '@twiggy/contracts'
 import { createAuth, resolveActor } from './auth.ts'
 import { ownerSql, validOrigin, type Actor } from './identity.ts'
-import { editProfile, issueToken, provisionEvaluation, readProfile } from './store.ts'
+import { editProfile, homeProfile, issueToken, provisionEvaluation, readProfile } from './store.ts'
 
 export function createApp(pool:Pool, origin:string, secret:string) {
   const app = express()
@@ -45,14 +45,15 @@ export function createApp(pool:Pool, origin:string, secret:string) {
   app.get('/api/home',async(req,res)=>{
     res.set('Cache-Control','private, no-store')
     if(req.headers.authorization!==undefined){res.sendStatus(403);return}
+    if(!req.headers.cookie){res.json(null);return}
     const session=await auth.api.getSession({headers:fromNodeHeaders(req.headers)})
     if(!session){res.json(null);return}
     const {id,name,email}=session.user
-    const [profile,addresses,orders]=await Promise.all([
-      readProfile(pool,id),pool.query(ownerSql.addresses,[id]),activeOrders(pool,id)
+    const [initial,addresses,orders]=await Promise.all([
+      homeProfile(pool,id),pool.query(ownerSql.addresses,[id]),activeOrders(pool,id)
     ])
-    const pin=addresses.rows.find(row=>row.city===profile?.city)
-    res.json({user:{id,name,email},profile,pin,orders})
+    const pin=addresses.rows.find(row=>row.city===initial.profile?.city)
+    res.json({user:{id,name,email},...initial,pin,orders,voice:sarvamEnabled()})
   })
   app.post('/api/eval/token',rateLimit({windowMs:60000,limit:120}),async (req,res)=>{
     if (!req.is('application/json')) {res.sendStatus(415);return}

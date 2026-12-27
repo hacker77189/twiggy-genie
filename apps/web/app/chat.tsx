@@ -71,7 +71,7 @@ export function Bubble({message:m,disabled,send,add,stale}:{message:Message,disa
 
 type Speech={lang:string,start:()=>void,stop:()=>void,abort:()=>void,onstart:()=>void,onspeechstart:()=>void,onspeechend:()=>void,onresult:(e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void,onerror:()=>void,onend:()=>void}
 const wave=[5,8,14,9,18,26,14,22,30,18,10,22,32,20,12,24,16,10,15,8,5]
-export function Composer({value,set,send,stop,busy,streaming,reply,onLanguage,signedIn}:{reply?:{text:string,language:ReplyLanguage},onLanguage:(lang:ReplyLanguage)=>void,signedIn:boolean,value:string,set:(v:string)=>void,send:(s:string)=>void,stop:()=>void,busy:boolean,streaming:boolean}){
+export function Composer({value,set,send,stop,busy,streaming,reply,onLanguage,available}:{reply?:{text:string,language:ReplyLanguage},onLanguage:(lang:ReplyLanguage)=>void,available:boolean,value:string,set:(v:string)=>void,send:(s:string)=>void,stop:()=>void,busy:boolean,streaming:boolean}){
   const [spoken,speak]=useState(true)
   const [talking,setTalking]=useState(false)
   useEffect(()=>{
@@ -103,19 +103,13 @@ export function Composer({value,set,send,stop,busy,streaming,reply,onLanguage,si
     })
   }
   const [warning,warn]=useState('')
-  const [available,enable]=useState(false)
   const capture=useRef<AbortController|null>(null)
   const playback=useRef<AbortController|null>(null)
   const finish=useRef<(()=>void)|null>(null)
   const sarvam=available&&lang.startsWith('sarvam:')
   useEffect(()=>{
-    if(!signedIn){enable(false);onLanguage('en-IN');language('en-IN');return}
-    const abort=new AbortController()
-    void fetch('/api/voice',{signal:abort.signal}).then(async r=>{
-      if(r.ok)enable((await r.json()).enabled===true)
-    }).catch(()=>{})
-    return ()=>abort.abort()
-  },[signedIn,onLanguage])
+    if(!available){onLanguage('en-IN');language('en-IN')}
+  },[available,onLanguage])
   useEffect(()=>()=>{capture.current?.abort();playback.current?.abort();voice.current?.abort();window.speechSynthesis?.cancel()},[])
   function stopSpeech(){
     playback.current?.abort()

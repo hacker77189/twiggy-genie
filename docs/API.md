@@ -21,7 +21,7 @@ Use the [setup and evaluation token instructions](../README.md#evaluation-access
 | POST /api/auth/sign-in/email | email and password |
 | GET /api/auth/get-session | Current Better Auth session |
 | POST /api/auth/sign-out | Empty JSON object |
-| GET /api/home | Browser session only. Returns user, profile, matching delivery pin and up to five active orders, or null for guests. The cart is fetched separately. |
+| GET /api/home | Browser session only. Returns user, profile, matching delivery pin and up to five active orders, or null for guests. Includes voice availability and a versioned empty ticket when applicable. Populated tickets require a fresh cart quote. |
 | PATCH /api/profile | First save requires city and diet. Later updates merge supplied fields only |
 | GET /api/profile | Current profile and version, or 404 before onboarding |
 | POST /api/addresses | city, address, lat and lng |

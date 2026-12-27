@@ -1,4 +1,5 @@
-export const rupees=(n:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2}).format(n)
+const currency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2})
+export const rupees=(n:number)=>currency.format(n)
 export function remaining(expires:string,now:number){
   const seconds=Math.max(0,Math.ceil((Date.parse(expires)-now)/1000))
   return seconds?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):''

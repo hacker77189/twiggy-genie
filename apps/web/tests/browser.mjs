@@ -95,6 +95,12 @@ try{
   await page.getByLabel('Latitude').fill('12.9716')
   await page.getByLabel('Longitude').fill('77.5946')
   await page.getByLabel('Default budget',{exact:false}).fill('3000')
+  const redundantReads=[]
+  const watchRead=req=>{
+    const path=new URL(req.url()).pathname
+    if(req.method()==='GET'&&['/api/voice','/api/cart'].includes(path))redundantReads.push(path)
+  }
+  page.on('request',watchRead)
   await button('Save profile').click()
   await check(page.getByRole('dialog')).toHaveCount(0)
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM users')).rows[0].n,1)
@@ -178,8 +184,14 @@ try{
     return
   }
   await send('show D0001')
+  await check(button('Add')).toBeEnabled()
+  page.off('request',watchRead)
+  assert.deepEqual(redundantReads,[],'Empty ticket and successful search should need no separate voice or cart reads')
   await button('Add').click()
   await check(page.getByRole('article',{name:'Kitchen ticket'}).getByText('₹343',{exact:true}).first()).toBeVisible()
+  const restored=await page.request.get(origin+'/api/home')
+  assert.equal(restored.status(),200)
+  assert.equal((await restored.json()).emptyCart,undefined,'A populated ticket needs a fresh quote')
   await page.setViewportSize({width:360,height:740})
   await check(page.locator('.bar')).toBeVisible()
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=360))

@@ -98,6 +98,12 @@ test('HTTP authentication with PostgreSQL',async t=>{
     assert.equal(home.body.profile.budget,400)
     assert.equal(home.body.pin.id,added.body.id)
     assert.deepEqual(home.body.orders,[])
+    assert.equal(typeof home.body.voice,'boolean')
+    assert.deepEqual(home.body.emptyCart.lines,[])
+    assert.equal(home.body.emptyCart.checkout_eligible,false)
+    const {id:cartId,...ticket}=(await alice.get('/api/cart').set(headers).expect(200)).body
+    assert.equal(cartId,home.body.emptyCart.cart_id)
+    assert.deepEqual(ticket,home.body.emptyCart)
     assert.equal((await bob.get('/api/home').set(headers).expect(200)).body.pin,undefined)
     await alice.get('/api/home').set(headers).set('Authorization','Bearer bad').expect(403)
     assert.equal((await request(app).get('/api/home').set(headers).expect(200)).body,null)
