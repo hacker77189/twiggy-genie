@@ -1,0 +1,11 @@
+{
+  "name": "@twiggy/commerce",
+  "version": "0.1.0",
+  "private": true,
+  "exports": "./src/index.ts",
+  "type": "module",
+  "dependencies": {
+    "@twiggy/contracts": "workspace:*",
+    "@twiggy/db": "workspace:*"
+  }
+}

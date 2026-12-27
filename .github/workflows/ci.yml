@@ -1,0 +1,49 @@
+name: Twiggy CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: twiggy
+          POSTGRES_PASSWORD: twiggy_ci
+          POSTGRES_DB: twiggy
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twiggy"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://twiggy:twiggy_ci@127.0.0.1:5432/twiggy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.16.0
+      - uses: pnpm/action-setup@v4
+      - run: node scripts/check-release.mjs
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm typecheck:web
+      - run: pnpm build
+      - name: Verify official dataset
+        run: |
+          curl -fsSL --retry 2 https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip -o dataset.zip
+          echo 'c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f  dataset.zip' | sha256sum -c -
+          unzip -q dataset.zip
+      - run: pnpm test
+      - run: pnpm test:db
+      - run: pnpm db:migrate && pnpm db:seed && pnpm db:verify
+      - run: pnpm test:auth
+      - run: pnpm test:commerce
+      - run: pnpm test:mcp
+      - run: pnpm test:genie
+      - run: pnpm --filter @twiggy/web exec playwright install --with-deps chromium
+      - run: pnpm test:web
+        env:
+          TWIGGY_GROUP_TEST: "1"

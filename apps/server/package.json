@@ -1,0 +1,27 @@
+{
+  "name": "@twiggy/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@twiggy/contracts": "workspace:*",
+    "@twiggy/commerce": "workspace:*",
+    "@twiggy/db": "workspace:*",
+    "@twiggy/genie": "workspace:*",
+    "better-auth": "^1.6.0",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "express-rate-limit": "^8.2.0",
+    "pg": "^8.16.3",
+    "@modelcontextprotocol/server": "^2.0.0",
+    "@modelcontextprotocol/node": "^2.0.0",
+    "@modelcontextprotocol/client": "^2.0.0"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.15.5",
+    "@types/express": "^5.0.3",
+    "@types/supertest": "^6.0.3",
+    "supertest": "^7.1.4",
+    "@modelcontextprotocol/sdk": "^1.26.0"
+  }
+}

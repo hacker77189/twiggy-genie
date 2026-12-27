@@ -1,0 +1,10 @@
+{
+  "name": "@twiggy/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@twiggy/db": "workspace:*",
+    "@twiggy/commerce": "workspace:*"
+  }
+}

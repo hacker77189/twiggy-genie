@@ -1,0 +1,26 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.local/
+*.zip
+twiggy_genie_v1/
+*.tsbuildinfo
+.pnpm-store/
+
+.next/
+next-env.d.ts
+playwright-report/
+test-results/
+
+# Local developer and deployment state
+.vercel/
+.DS_Store
+Thumbs.db
+*.tsbuildinfo.bak
+__pycache__/
+*.pyc
+apps/web/AGENTS.md

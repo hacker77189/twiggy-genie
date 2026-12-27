@@ -1,0 +1,42 @@
+{
+  "name": "twiggy",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.7.0",
+  "engines": {
+    "node": ">=24.16.0 <25"
+  },
+  "scripts": {
+    "verify:release": "node scripts/verify.mjs --release",
+    "eval:offline": "node apps/server/eval/run.mjs offline",
+    "eval:neon": "node --env-file=.env apps/server/eval/run.mjs neon",
+    "eval:live": "node --env-file=.env apps/server/eval/run.mjs live",
+    "typecheck": "tsc --noEmit",
+    "worker": "node --env-file-if-exists=.env apps/worker/src/main.ts",
+    "data:check": "node packages/db/src/check.ts",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:migrate": "node --env-file-if-exists=.env packages/db/src/migrate.ts",
+    "db:seed": "node --env-file-if-exists=.env packages/db/src/seed.ts",
+    "db:verify": "node --env-file-if-exists=.env packages/db/src/verify.ts",
+    "test:offline": "node --test --test-concurrency=1 \"tests/*.test.ts\" \"tests/*.test.mjs\"",
+    "test:contracts": "vitest run --dir packages/contracts/src",
+    "test": "pnpm test:offline && pnpm test:contracts",
+    "test:db": "node --env-file-if-exists=.env --test packages/db/integration/postgres.test.ts",
+    "dev:server": "node --env-file-if-exists=.env --watch apps/server/src/main.ts",
+    "start": "node scripts/web.mjs start",
+    "test:auth": "node --env-file-if-exists=.env --test apps/server/integration/auth.test.ts",
+    "test:commerce": "node --env-file-if-exists=.env --test apps/server/integration/commerce.test.ts",
+    "test:mcp": "node --env-file-if-exists=.env --test apps/server/integration/mcp.test.ts",
+    "test:genie": "node --env-file-if-exists=.env --test apps/server/integration/genie.test.ts",
+    "dev": "node scripts/web.mjs dev",
+    "build": "pnpm --filter @twiggy/web build",
+    "start:api": "node --env-file-if-exists=.env apps/server/src/main.ts",
+    "test:web": "node apps/web/tests/browser.mjs",
+    "typecheck:web": "pnpm --filter @twiggy/web typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.0"
+  }
+}
