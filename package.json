@@ -7,6 +7,8 @@
     "node": ">=24.16.0 <25"
   },
   "scripts": {
+    "bench:catalogue": "node scripts/bench-catalogue.mjs",
+    "bench:neon": "node --env-file=.env apps/server/integration/latency.mjs",
     "verify:release": "node scripts/verify.mjs --release",
     "eval:offline": "node apps/server/eval/run.mjs offline",
     "eval:neon": "node --env-file=.env apps/server/eval/run.mjs neon",

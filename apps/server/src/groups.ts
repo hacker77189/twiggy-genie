@@ -1,6 +1,6 @@
 import {Router} from 'express'
 import type {Pool} from 'pg'
-import {rooms,CommerceError} from '@twiggy/commerce'
+import {rooms,CommerceError,groupSnapshot} from '@twiggy/commerce'
 import {CreateRoom,JoinRoom,ResourceId,EmptyBody} from '@twiggy/contracts'
 
 function id(value:unknown){
@@ -27,6 +27,9 @@ export function groupRoutes(pool:Pool){
       JOIN profiles p ON p.city=r.city WHERE p.user_id=$1 AND r.is_open
       AND (strpos(lower(r.name),lower($2))>0 OR r.id=upper($2)) ORDER BY r.id`,[res.locals.actor.userId,query])
     res.json({restaurants:rows})
+  })
+  r.get('/:room/snapshot',async(req,res)=>{
+    res.json(await groupSnapshot(pool,res.locals.actor.userId,id(req.params.room)))
   })
   r.get('/:room',async(req,res)=>{res.json(await rooms(pool,res.locals.actor.userId).details(id(req.params.room)))})
   r.post('/:room/invites',async(req,res)=>{

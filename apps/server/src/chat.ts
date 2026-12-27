@@ -63,7 +63,15 @@ export function chat(pool:Pool,origin:string,secret:string):RequestHandler {
     let saved=false
     let issued=false
     try {
-      const {rows:[old]}=await pool.query('SELECT messages FROM turns WHERE conversation_id=$1 AND client_turn_id=$2',[id,tid])
+      // This statement starts after acquiring the lease, so it sees any completed retry.
+      // A replay must never mint another MCP credential.
+      const {rows:[old]}=await pool.query(`WITH prior AS (
+        SELECT messages FROM turns WHERE conversation_id=$1 AND client_turn_id=$2
+      ), issued AS (
+        INSERT INTO access_tokens(digest,user_id,scopes,expires_at)
+        SELECT $3,$4,ARRAY['genie',$5::text],now()+interval '55 seconds'
+        WHERE NOT EXISTS(SELECT 1 FROM prior)
+      ) SELECT messages FROM prior`,[id,tid,hash,owner,id])
       if(old){
         await pool.query("UPDATE conversations SET state=state-'lease'-'until' WHERE id=$1 AND user_id=$2 AND state->>'lease'=$3",[id,owner,lease])
         saved=true
@@ -73,10 +81,8 @@ export function chat(pool:Pool,origin:string,secret:string):RequestHandler {
         res.end()
         return
       }
-      const state=open(key,row.state.sealed)
-      await pool.query(`INSERT INTO access_tokens(digest,user_id,scopes,expires_at)
-        VALUES($1,$2,ARRAY['genie',$3::text],now()+interval '55 seconds')`,[hash,owner,id])
       issued=true
+      const state=open(key,row.state.sealed)
       const signal=AbortSignal.timeout(45000)
       const client=remote(origin,token,id,signal)
       start()
@@ -91,11 +97,14 @@ export function chat(pool:Pool,origin:string,secret:string):RequestHandler {
       } finally {await client.close()}
       if(sarvamEnabled())await localize(frames,language,translateReply,signal)
       const ordered=[...frames.filter(f=>f.event.startsWith('tool_')),...frames.filter(f=>!f.event.startsWith('tool_'))]
-      const done=await pool.query(`WITH updated AS (
+      const done=await pool.query(`WITH revoked AS (
+        DELETE FROM access_tokens WHERE digest=$7 AND user_id=$2
+      ), updated AS (
         UPDATE conversations SET state=jsonb_build_object('sealed',$4::text),version=version+1
         WHERE id=$1 AND user_id=$2 AND state->>'lease'=$3 RETURNING id)
         INSERT INTO turns(conversation_id,client_turn_id,messages) SELECT id,$5,$6::jsonb FROM updated`,
-        [id,owner,lease,seal(key,state),tid,{fingerprint,frames:ordered}])
+        [id,owner,lease,seal(key,state),tid,{fingerprint,frames:ordered},hash])
+      issued=false
       if(!done.rowCount) throw new Error('Conversation lease expired')
       saved=true
       for(const frame of frames) if(!frame.event.startsWith('tool_')) send(frame)

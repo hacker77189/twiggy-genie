@@ -10,6 +10,16 @@ function publicRestaurant(r:Restaurant) {
   return {id,name,city,cuisine,lat,lng,rating,open_hours,is_open,price_band}
 }
 
+// Cache only normalized catalogue labels. Never retain requests, eligibility or user data.
+const labels=new Map<string,string>()
+function label(name:string){
+  const known=labels.get(name)
+  if(known!==undefined)return known
+  const value=normalize(name)
+  if(labels.size>=8192)labels.clear()
+  labels.set(name,value)
+  return value
+}
 function normalize(name:string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
     .replace(/\bbir(?:i|y)yanis?\b|\bbiryanis\b/g,'biryani')
@@ -18,15 +28,16 @@ function normalize(name:string) {
 }
 function relevance(q:string,r:Restaurant,d:Dish) {
   if (!q) return 1
-  const dish=normalize(d.name)
-  if (dish===q || normalize(d.id)===q) return 4
+  const dish=label(d.name)
+  if (dish===q || label(d.id)===q) return 4
   if ((' '+dish+' ').includes(' '+q+' ')) return 3
-  if ([r.id,r.name,r.cuisine].some(x=>(' '+normalize(x)+' ').includes(' '+q+' '))) return 2
+  if ([r.id,r.name,r.cuisine].some(x=>(' '+label(x)+' ').includes(' '+q+' '))) return 2
   return 0
 }
 function inspect(p:Profile,b:Basket,rows:Listing[],f:Filters) {
   const rules=tighten(b.rules,f)
   const query=normalize(f.query??'')
+  const cuisine=f.cuisine?normalize(f.cuisine):undefined
   const current=totals(b.lines)
   const existing=b.restaurant
     ? b.lines.flatMap(({dish})=>violations(p,b.restaurant!,dish,rules,current.amount,current.prep))
@@ -34,7 +45,7 @@ function inspect(p:Profile,b:Basket,rows:Listing[],f:Filters) {
   const blocked=new Set<string>()
   const items=[]
   for (const {dish:d,restaurant:r} of rows) {
-    if (f.cuisine && normalize(r.cuisine)!==normalize(f.cuisine)) continue
+    if (cuisine!==undefined && label(r.cuisine)!==cuisine) continue
     if (r.rating<(f.min_rating??0)) continue
     const score=relevance(query,r,d)
     if (!score || (f.query && !query)) continue

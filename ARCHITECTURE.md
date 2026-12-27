@@ -68,6 +68,10 @@ Descriptions are untrusted input. They are preserved for dataset fidelity and ex
 
 ## Search and cart policy
 
+[Read snapshots](packages/commerce/src/snapshot.ts) use a single PostgreSQL statement for search, menus and cart views. The statement selects the personal cart by owner or the shared cart by active membership. It returns each restaurant once with its dishes and excludes description text. The group UI refreshes membership, contributions, the quote and the menu in the same snapshot. This saves network round trips at the cost of more JSON construction in PostgreSQL.
+
+Only normalized catalogue labels are cached, with a bound of 8,192 entries per process. Prices, eligibility, membership, personal constraints and confirmation state are read afresh. Edits and checkout use the locked transaction path in [context.ts](packages/commerce/src/context.ts). Never use an earlier read snapshot as authority to place an order.
+
 [Search](packages/commerce/src/catalogue.ts) evaluates candidates at dish level before grouping by restaurant. A kitchen with a cheap non-vegetarian dish and a costly vegetarian dish cannot satisfy a low vegetarian budget by combining fields from the two. Results are ranked before pagination, with up to ten kitchens per page and three matches per kitchen. Menus retain unavailable items with machine-readable reasons.
 
 The [policy module](packages/commerce/src/policy.ts) combines the profile, stored cart restrictions and current request. Diet restrictions intersect, allergen exclusions accumulate, upper bounds decrease and minimum spice can increase. Jain requires a vegetarian dish with its Jain flag set. Eggetarian permits vegetarian and egg dishes. The non-vegetarian profile permits all diet categories. A zero budget is a real limit. Allergy checks use the supplied dataset tags and cannot establish cross-contamination safety.

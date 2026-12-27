@@ -55,6 +55,10 @@ test('Commerce HTTP and PostgreSQL',async t=>{
         d.spice_level>=4 && !d.allergens.includes('peanut'))
     }
     assert.equal(count,22)
+    // A fresh snapshot must still reject another user's saved pin.
+    const foreign=await user()
+    const {rows:[pin]}=await pool.query('SELECT a.id FROM addresses a JOIN access_tokens t ON t.user_id=a.user_id WHERE t.digest=$1',[foreign.hash])
+    await u.get('/api/restaurants?address_id='+pin.id).expect(422)
     const m=await u.get('/api/restaurants/R001/menu').expect(200)
     assert.equal(m.body.dishes.length,25)
     const blocked=m.body.dishes.find((d:{id:string})=>d.id==='D0002')

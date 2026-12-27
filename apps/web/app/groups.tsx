@@ -46,8 +46,7 @@ export function Groups({pin,budget,invite,clear,close,placed,resumeRoom,remember
   async function sync(){
     if(!room)return
     const n=++seq.current
-    const [info,cart,menu]=await Promise.all([api<Info>(base),api<Cart>('cart',undefined,'GET',room.id),
-      api<Menu>('restaurants/'+room.restaurant_id+'/menu',undefined,'GET',room.id)])
+    const {info,cart,menu}=await api<Snapshot>(base+'/snapshot')
     if(n!==seq.current||cart.version!==info.version)return
     set({info,cart,menu})
     review(old=>old?.version===cart.version?old:undefined)

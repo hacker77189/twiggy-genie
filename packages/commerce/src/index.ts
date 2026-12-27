@@ -7,7 +7,9 @@ import { plan, quote, type Basket, type Edit } from './cart.ts'
 
 import {sharedEdit} from './shared.ts'
 import { active, context, transaction } from './context.ts'
+import {readSnapshot} from './snapshot.ts'
 export { CommerceError } from './policy.ts'
+export {groupSnapshot} from './snapshot.ts'
 export {quote} from './cart.ts'
 type ReadAction = 'search_restaurants'|'get_menu'|'view_cart'
 export {rooms} from './rooms.ts'
@@ -17,15 +19,19 @@ export { advanceDue, orderEvents } from './lifecycle.ts'
 async function persist(c:PoolClient,owner:string,b:Basket,host=owner) {
   // Replace only this contributor’s rows while holding the common cart lock.
   await c.query('DELETE FROM cart_items WHERE cart_id=$1 AND contributor_id=$2',[b.id,owner])
-  await c.query(`UPDATE carts SET version=$3,restaurant_id=$4,constraints=$5
-    WHERE id=$1 AND user_id=$2`,[b.id,host,b.version,b.restaurant?.id??null,b.rules])
-  if (b.lines.length) {
-    await c.query(`INSERT INTO cart_items(cart_id,restaurant_id,dish_id,contributor_id,quantity)
-      SELECT $1,$2,dish_id,$3,qty FROM unnest($4::text[],$5::integer[]) AS x(dish_id,qty)`,
-      [b.id,b.restaurant!.id,owner,b.lines.map(l=>l.dish.id),b.lines.map(l=>l.quantity)])
-  }
-  await c.query(`UPDATE previews SET stage='void' WHERE cart_id=$1 AND user_id=$2
-    AND stage IN ('pending','extra')`,[b.id,host])
+  // Delete first to respect the cart/restaurant foreign key when the last line is removed.
+  // Reinsert only this contributor's lines, using the locked cart returned by UPDATE.
+  await c.query(`WITH updated AS (
+    UPDATE carts SET version=$3,restaurant_id=$4,constraints=$5
+    WHERE id=$1 AND user_id=$2 RETURNING id,restaurant_id
+  ), invalidated AS (
+    UPDATE previews SET stage='void' WHERE cart_id=$1 AND user_id=$2 AND stage IN ('pending','extra')
+  )
+  INSERT INTO cart_items(cart_id,restaurant_id,dish_id,contributor_id,quantity)
+    SELECT updated.id,updated.restaurant_id,x.dish_id,$6,x.qty FROM updated
+    CROSS JOIN unnest($7::text[],$8::integer[]) AS x(dish_id,qty)`,
+    [b.id,host,b.version,b.restaurant?.id??null,b.rules,owner,
+      b.lines.map(l=>l.dish.id),b.lines.map(l=>l.quantity)])
 }
 
 async function mutate(client:PoolClient,owner:string,input:Edit,room?:string) {
@@ -69,32 +75,24 @@ function parse<K extends ReadAction|'add_to_cart'>(key:K,raw:unknown):ToolInput<
   return result.data as ToolInput<K>
 }
 
-// Both HTTP and the future MCP adapter supply the actor exclusively from authentication.
+// Both HTTP and the MCP adapter supply the actor exclusively from authentication.
 export function commerce(pool:Pool,owner:string,room?:string) {
   if (!owner) fail('FORBIDDEN')
   return {
-    search(raw:unknown) {
+    async search(raw:unknown) {
       const input=parse('search_restaurants',raw)
-      return transaction(pool,false,async c=>{
-        const {profile,basket,rows}=await context(c,owner,await active(c,owner,false,room),
-          {all:true,address:input.address_id})
-        return tools.search_restaurants.output.parse(search(profile,basket,rows,input))
-      })
+      const {profile,basket,rows}=await readSnapshot(pool,owner,room,{all:true,address:input.address_id})
+      return tools.search_restaurants.output.parse(search(profile,basket,rows,input))
     },
-    menu(raw:unknown) {
+    async menu(raw:unknown) {
       const input=parse('get_menu',raw)
-      return transaction(pool,false,async c=>{
-        const {profile,basket,rows}=await context(c,owner,await active(c,owner,false,room),
-          {menuId:input.restaurant_id,address:input.address_id})
-        return tools.get_menu.output.parse(menu(profile,basket,
-          rows.filter(row=>row.restaurant.id===input.restaurant_id),input))
-      })
+      const {profile,basket,rows}=await readSnapshot(pool,owner,room,{menuId:input.restaurant_id,address:input.address_id})
+      return tools.get_menu.output.parse(menu(profile,basket,
+        rows.filter(row=>row.restaurant.id===input.restaurant_id),input))
     },
-    cart() {
-      return transaction(pool,false,async c=>{
-        const {profile,basket}=await context(c,owner,await active(c,owner,false,room),{})
-        return tools.view_cart.output.parse(quote(profile,basket))
-      })
+    async cart() {
+      const {profile,basket}=await readSnapshot(pool,owner,room)
+      return tools.view_cart.output.parse(quote(profile,basket))
     },
     edit(raw:unknown) {
       const input=parse('add_to_cart',raw)

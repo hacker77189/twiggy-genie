@@ -153,6 +153,14 @@ The command checks Git candidates, the source dataset, offline evaluation, locke
 
 Database tests require a dedicated development database with permission to create schemas. Install Chromium with `pnpm --filter @twiggy/web exec playwright install chromium` on Linux. The Windows browser suite uses Chrome or Edge. See [CI](.github/workflows/ci.yml) for the reproducible sequence.
 
+### Latency comparisons
+
+Run `pnpm bench:catalogue` for a local comparison of search computation and a minimal HTTP loopback handler. It covers six cities and six filter sets, with 360 paired measurements after warm-up. It excludes authentication, PostgreSQL and model calls.
+
+Run `pnpm bench:neon` with the pinned development database described below. It starts two local HTTP servers, each with a disposable PostgreSQL schema, then alternates which version runs first. The report compares ten measured rounds after one warm-up, including session preferences, shared ticket refresh, search, menu, cart reads and edits, preview, and chat over MCP. The local planner keeps model cost and variability out of this test. No production credentials are needed.
+
+Both commands require Node 24 and Git history containing baseline commit `a606471`. They load the baseline alongside the working tree using the installed dependency versions. Results include median and nearest-rank p95 times in milliseconds under `.local/latency/`. A positive reduction means the median fell. With ten observations p95 is the maximum, so treat it as a diagnostic. The Neon report also records database query counts. Running the benchmarks does not replace the release suite or a production measurement.
+
 ## Evaluation
 
 Run from the repository root with Node 24 and the workspace dependencies installed.

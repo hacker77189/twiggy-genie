@@ -131,6 +131,18 @@ test('untrusted catalogue descriptions never leave menu or search, including nov
   }
   assert.equal(search(p,empty,source,{query:'Ignore consent'}).restaurants.length,0)
 })
+test('warm catalogue lookups recheck changes to labels, policy, price and kitchen availability',()=>{
+  const find=(profile:Profile=p,record=first,query='D0001')=>search(profile,empty,[record],{query})
+  assert.equal(find().restaurants.length,1)
+  assert.equal(find({...p,diet:'jain'}).restaurants.length,0)
+  assert.equal(find(p,{...first,dish:{...first.dish,allergens:['peanut']}}).restaurants.length,0)
+  assert.equal(find(p,{...first,dish:{...first.dish,price:1001}}).restaurants.length,0)
+  assert.equal(find(p,{...first,restaurant:{...first.restaurant,is_open:false}}).restaurants.length,0)
+  const renamed={...first,dish:{...first.dish,name:'New name'}}
+  assert.equal(find(p,renamed,first.dish.name).restaurants.length,0)
+  assert.equal(find(p,renamed,'New name').restaurants.length,1)
+  assert.equal(find().restaurants.length,1)
+})
 test('tightened profile blocks further recommendations until stale lines are removed',()=>{
   const jain={...p,diet:'jain' as const}
   assert.equal(search(jain,one,rows.slice(0,25),{}).restaurants.length,0)

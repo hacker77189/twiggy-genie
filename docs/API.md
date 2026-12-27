@@ -109,6 +109,7 @@ These routes use a browser session. Replace `:room` with a group UUID.
 | GET /api/groups/restaurants | Find open kitchens in the user's city with an optional `query` |
 | POST /api/groups | Create a group using `restaurant_id` |
 | POST /api/groups/join | Redeem a single-use invitation using `token` |
+| GET /api/groups/:room/snapshot | Browser member only. Returns `info`, `cart` and `menu` from one statement. Only the host receives outstanding invite metadata. |
 | GET /api/groups/:room | Read ticket membership and the caller's available controls |
 | POST /api/groups/:room/invites | Issue an invitation with an empty JSON object |
 | DELETE /api/groups/:room/invites/:key | Revoke an invitation |
